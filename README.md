@@ -39,6 +39,27 @@ cd proxy-free-models
 node proxy.js
 ```
 
+## Interactive TUI
+
+A terminal control panel for managing the gateway, backends, VPN, and testing models:
+
+```bash
+npm run tui
+# or
+node tui.js
+```
+
+Features:
+- Live dashboard (gateway status, backends, VPN, rate-limited, model count)
+- Start / stop / restart gateway
+- Browse models
+- Test a model interactively (enter model + prompt, see response)
+- VPN control (connect, disconnect, alternate IP, switch region)
+- Live log tail
+- Settings view
+
+Keyboard: `1-8` jump to screen, `↑/↓` + `Enter` navigate menu, `r` refresh, `s/x/R` start/stop/restart, `q` quit.
+
 The proxy starts on `http://127.0.0.1:9006` and prints a one-time banner:
 
 ```

@@ -5,7 +5,8 @@
   "type": "module",
   "main": "proxy.js",
   "scripts": {
-    "start": "node proxy.js"
+    "start": "node proxy.js",
+    "tui": "node tui.js"
   },
   "engines": {
     "node": ">=22"
