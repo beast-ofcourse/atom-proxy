@@ -216,8 +216,9 @@ function makeCompatAdapter({ name, baseUrl, apiKey = '', freeFilter = null }) {
         const r = await fetch(`${baseUrl}/models`, { headers: headers(), signal: AbortSignal.timeout(15000) });
         if (!r.ok) return [];
         const d = await r.json();
-        let ids = (d.data || d.models || []).map((m) => m.id || m.name).filter(Boolean);
-        if (freeFilter) ids = ids.filter(freeFilter);
+        const raw = (d.data || d.models || []).filter(Boolean);
+        const filtered = freeFilter ? raw.filter((m) => freeFilter(m.id || m.name, m)) : raw;
+        const ids = filtered.map((m) => m.id || m.name).filter(Boolean);
         return ids.map((id) => `${name}/${id}`);
       } catch {
         return [];
@@ -298,7 +299,8 @@ async function detectVpn() {
 const rateLimitedUntil = new Map();
 const RATE_LIMIT_COOLDOWN = {
   brave: 120000, kilo: 60000, grexlabs: 60000, ovh: 60000,
-  pollinations: 60000, gemini: 60000, groq: 60000, mistral: 60000,
+  pollinations: 60000, llm7: 3600000, aihorde: 60000,
+  gemini: 60000, groq: 60000, mistral: 60000,
   cerebras: 60000, ollama: 30000,
 };
 
@@ -414,6 +416,28 @@ backends.push({
     baseUrl: 'https://text.pollinations.ai/openai',
   }),
   enabled: ENV('POLLINATIONS_ENABLED', '1') === '1',
+});
+
+// LLM7 (keyless anonymous tier = 'turbo' models)
+backends.push({
+  name: 'llm7',
+  adapter: makeCompatAdapter({
+    name: 'llm7',
+    baseUrl: 'https://api.llm7.io/v1',
+    freeFilter: (id, m) => (m && m.tier === 'turbo') || /turbo/i.test(m && m.tier || ''),
+  }),
+  enabled: ENV('LLM7_ENABLED', '1') === '1',
+});
+
+// AI Horde (keyless, anonymous key '0000000000')
+backends.push({
+  name: 'aihorde',
+  adapter: makeCompatAdapter({
+    name: 'aihorde',
+    baseUrl: 'https://oai.aihorde.net/v1',
+    apiKey: '0000000000',
+  }),
+  enabled: ENV('AIHORDE_ENABLED', '1') === '1',
 });
 
 // Keyed providers (optional)

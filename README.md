@@ -209,6 +209,8 @@ curl http://localhost:9006/v1/models
 | `GREXLABS_ENABLED` | `1` | Enable Grexlabs backend |
 | `OVH_ENABLED` | `1` | Enable OVHcloud backend |
 | `POLLINATIONS_ENABLED` | `1` | Enable Pollinations backend |
+| `LLM7_ENABLED` | `1` | Enable LLM7 backend |
+| `AIHORDE_ENABLED` | `1` | Enable AI Horde backend |
 | `GEMINI_API_KEY` | — | Enable Gemini backend |
 | `GROQ_API_KEY` | — | Enable Groq backend |
 | `MISTRAL_API_KEY` | — | Enable Mistral backend |
@@ -527,6 +529,8 @@ Model IDs are namespaced as `<backend>/<upstream-model>`. `GET /v1/models` retur
 | `grexlabs` | `GREXLABS_ENABLED` | `grexlabs.in` | `grexlabs/auto:free`, `grexlabs/deepseek/deepseek-v4:free` | 30 free models |
 | `ovh` | `OVH_ENABLED` | OVHcloud AI Endpoints | `ovh/Meta-Llama-3_3-70B-Instruct` | 8 models; 2 req/min/IP/model |
 | `pollinations` | `POLLINATIONS_ENABLED` | Pollinations | `pollinations/openai-fast` | anonymous tier; tools support |
+| `llm7` | `LLM7_ENABLED` | LLM7.io | `llm7/gpt-oss:20b`, `llm7/codestral-latest` | anonymous turbo tier (IP quota ~1h) |
+| `aihorde` | `AIHORDE_ENABLED` | AI Horde | `aihorde/koboldcpp/Apertus-v1.5-8B` | volunteer-run; anonymous key `0000000000` |
 
 ## Automatic IP switching on rate limits (optional)
 
