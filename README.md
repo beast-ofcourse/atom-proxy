@@ -1,12 +1,12 @@
-# Brave Leo Proxy
+# Free AI Gateway
 
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenAI Compatible](https://img.shields.io/badge/OpenAI-compatible-412991?logo=openai&logoColor=white)](https://platform.openai.com/docs/api-reference)
 
-An OpenAI-compatible HTTP proxy over **Brave Search's Ask AI** (Brave Leo). Exposes Brave's free AI models as a standard `/v1/chat/completions` endpoint so any OpenAI SDK, tool, or client can use them with zero configuration.
+An OpenAI-compatible HTTP gateway that aggregates **multiple keyless/anonymous AI providers** behind a single `/v1/chat/completions` endpoint. Point OpenCode, Codex, Cursor, Aider, or any OpenAI SDK at one base URL and get ~70 free models — no accounts, no API keys required for the default backends.
 
-No Brave account, API key, or browser tokens are required — authentication is handled transparently using Brave's own server-signed request tokens.
+Default (keyless) backends: **Brave Leo**, **Kilo Gateway**, **Grexlabs**, **OVHcloud AI Endpoints**, **Pollinations**. Optional keyed backends (Gemini, Groq, Mistral, Cerebras, Ollama) can be enabled via environment variables.
 
 ## Highlights
 
@@ -58,8 +58,23 @@ curl http://localhost:9006/v1/models
 
 ## Requirements
 
-- **Node.js >= 22** (uses built-in `fetch`-free stdlib and ESM)
-- **`curl` on `PATH`** — used for upstream requests to Brave (Brave blocks Node's TLS fingerprint; `curl`'s passes). curl 7.68+ is sufficient.
+- **Node.js >= 22**
+- **`curl` on `PATH`** — used for Brave upstream (Brave blocks Node's TLS fingerprint; `curl`'s passes). Other backends use Node's `fetch` directly.
+
+## Configuration (environment variables)
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `BRAVE_ENABLED` | `1` | Enable Brave Leo backend |
+| `KILO_ENABLED` | `1` | Enable Kilo Gateway backend |
+| `GREXLABS_ENABLED` | `1` | Enable Grexlabs backend |
+| `OVH_ENABLED` | `1` | Enable OVHcloud backend |
+| `POLLINATIONS_ENABLED` | `1` | Enable Pollinations backend |
+| `GEMINI_API_KEY` | — | Enable Gemini backend |
+| `GROQ_API_KEY` | — | Enable Groq backend |
+| `MISTRAL_API_KEY` | — | Enable Mistral backend |
+| `CEREBRAS_API_KEY` | — | Enable Cerebras backend |
+| `OLLAMA_BASE_URL` | — | Enable Ollama (e.g. `http://localhost:11434/v1`) |
 
 ## Command-line options
 
@@ -359,32 +374,58 @@ print(llm.invoke("Hello!").content)
 - **No conversation history** — each call is independent; agents that rely on multi-turn server-side state won't work, but agents that send full history in `messages` work fine (only the last user message is used as the query).
 - Start the proxy before the agent and keep it running.
 
-## Models
+## Backends & models
 
-| Model ID | Description |
-| --- | --- |
-| `brave/leo` | Standard Ask Brave — fast, single-pass answer grounded in web search |
-| `brave/deep-research` | Deep Research — multi-iteration web crawling, comprehensive report (30–120s) |
+Model IDs are namespaced as `<backend>/<upstream-model>`. `GET /v1/models` returns the live list (refreshed every 5 minutes).
 
-Aliases `brave`, `brave-deep-research`, and `brave/deep-research` are also accepted.
+### Keyless (enabled by default)
+
+| Backend | Env toggle | Upstream | Example model ID | Notes |
+| --- | --- | --- | --- | --- |
+| `brave` | `BRAVE_ENABLED` | Brave Search Ask AI | `brave/leo`, `brave/deep-research` | curl-based; deep research takes 30–120s |
+| `kilo` | `KILO_ENABLED` | `api.kilo.ai` | `kilo/kilo-auto/free`, `kilo/openrouter/free` | 11 free models; 200 req/hr/IP |
+| `grexlabs` | `GREXLABS_ENABLED` | `grexlabs.in` | `grexlabs/auto:free`, `grexlabs/deepseek/deepseek-v4:free` | 30 free models |
+| `ovh` | `OVH_ENABLED` | OVHcloud AI Endpoints | `ovh/Meta-Llama-3_3-70B-Instruct` | 8 models; 2 req/min/IP/model |
+| `pollinations` | `POLLINATIONS_ENABLED` | Pollinations | `pollinations/openai-fast` | anonymous tier; tools support |
+
+### Keyed (enable by setting the env var)
+
+| Backend | Env var | Upstream | Example model ID |
+| --- | --- | --- | --- |
+| `gemini` | `GEMINI_API_KEY` | Google AI Studio | `gemini/gemini-2.0-flash` |
+| `groq` | `GROQ_API_KEY` | Groq | `groq/llama-3.3-70b-versatile` |
+| `mistral` | `MISTRAL_API_KEY` | Mistral la Plateforme | `mistral/mistral-small-latest` |
+| `cerebras` | `CEREBRAS_API_KEY` | Cerebras | `cerebras/llama3.1-8b` |
+| `ollama` | `OLLAMA_BASE_URL` | local Ollama | `ollama/llama3.2` |
+
+Disable any backend with `BRAVE_ENABLED=0`, `KILO_ENABLED=0`, etc.
+
+### Streaming
+
+All backends support streaming (`"stream": true`) and non-streaming. The gateway normalizes each upstream's SSE format into OpenAI `chat.completion.chunk` events.
+
+### Deep research (Brave)
+
+`brave/deep-research` performs multi-iteration web crawling and produces a comprehensive report. Expect 30–120 seconds — raise your client's request timeout accordingly.
 
 ## How it works
 
-Brave Search exposes an Ask AI feature at `search.brave.com/ask` that returns answers grounded in live web search. This proxy bridges that feature to the OpenAI API:
+The gateway exposes one OpenAI-compatible surface and dispatches each request to the backend selected by the model's prefix:
 
-1. **Nonce/sig** — fetches a server-signed token from `search.brave.com/ask/__data.json`
-2. **Conversation** — creates a new conversation via `/api/tap/v1/new`
-3. **Stream** — opens `/api/tap/v1/stream` and converts newline-delimited JSON events (`text_delta`, `usage`, …) into OpenAI `chat.completion` / `chat.completion.chunk` objects
+- **Brave** — reverse-engineered SvelteKit tap protocol (nonce/sig → conversation → stream), curl-based.
+- **Kilo / Grexlabs / OVH / Pollinations / Gemini / Groq / Mistral / Cerebras / Ollama** — thin adapters over their native OpenAI-compatible endpoints, using Node's `fetch`.
+
+`GET /v1/models` aggregates model lists from all enabled backends (cached 5 minutes). `POST /v1/chat/completions` looks up the model prefix, calls the matching adapter, and normalizes the response (streaming or not) into OpenAI format.
 
 Each request is independent — no conversation history is carried over.
 
 ## Limitations
 
-- **Single-turn** — no conversation history; each request starts a fresh conversation
-- **Rate limits** — Brave may throttle heavy usage; the proxy returns `429`-style errors as `502` with the upstream message
-- **Text-focused** — images in multimodal content arrays are not forwarded to Brave (text parts are extracted)
-- **Brave Search ToS** — usage is subject to Brave's terms of service
-- **Requires `curl`** — Node's TLS fingerprint is blocked by Brave's edge; the proxy shells out to `curl`
+- **Single-turn** — no conversation history; each request starts a fresh conversation (only the last user message is used as the query for Brave)
+- **Rate limits** — each backend enforces its own limits (Kilo 200 req/hr/IP, OVH 2 req/min/IP/model, etc.); the gateway returns upstream errors as `502`
+- **Text-focused** — images in multimodal content arrays are not forwarded (text parts are extracted)
+- **No tool/function calling** — backends return plain text; do not enable tool use
+- **Requires `curl`** — only for the Brave backend; other backends use Node `fetch`
 
 ## Troubleshooting
 
