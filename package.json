@@ -8,12 +8,42 @@
     "atom-proxy": "./proxy.js",
     "atom-proxy-tui": "./tui.js"
   },
-  "scripts": {
-    "start": "node proxy.js",
-    "tui": "node tui.js"
+  "files": [
+    "proxy.js",
+    "tui.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/beast-ofcourse/atom-proxy.git"
   },
+  "homepage": "https://github.com/beast-ofcourse/atom-proxy#readme",
+  "bugs": {
+    "url": "https://github.com/beast-ofcourse/atom-proxy/issues"
+  },
+  "keywords": [
+    "ai",
+    "llm",
+    "proxy",
+    "gateway",
+    "openai",
+    "openai-compatible",
+    "free",
+    "keyless",
+    "anonymous",
+    "brave",
+    "kilo",
+    "atom-proxy"
+  ],
+  "author": "beast-ofcourse",
   "engines": {
     "node": ">=22"
+  },
+  "scripts": {
+    "start": "node proxy.js",
+    "tui": "node tui.js",
+    "prepublishOnly": "node --check proxy.js && node --check tui.js"
   },
   "license": "MIT"
 }
