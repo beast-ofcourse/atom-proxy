@@ -237,6 +237,128 @@ curl http://localhost:9006/v1/chat/completions \
   -d '{"model":"brave/leo","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
+## Using with coding agents
+
+This proxy speaks the OpenAI chat-completions protocol, so any agent or tool that accepts a custom OpenAI-compatible base URL can use it. Set the base URL to `http://localhost:9006/v1` and any non-empty string as the API key.
+
+### Environment variables (generic)
+
+Most tools honor these standard variables:
+
+```bash
+export OPENAI_BASE_URL="http://localhost:9006/v1"
+export OPENAI_API_KEY="not-used"   # any non-empty string
+```
+
+### OpenCode
+
+In your OpenCode config (e.g. `~/.config/opencode/opencode.json` or project-level), add a custom provider pointing at the proxy:
+
+```json
+{
+  "provider": {
+    "brave": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "http://localhost:9006/v1",
+        "apiKey": "not-used"
+      },
+      "models": {
+        "brave/leo": { "name": "Brave Leo" },
+        "brave/deep-research": { "name": "Brave Deep Research" }
+      }
+    }
+  }
+}
+```
+
+Then select `brave/brave/leo` (or `brave/brave/deep-research`) as your model. Start the proxy before launching OpenCode.
+
+### Codex CLI
+
+Codex reads `OPENAI_BASE_URL` / `OPENAI_API_KEY` from the environment, or `~/.codex/config.toml`:
+
+```toml
+[model_providers.brave]
+name = "Brave Leo"
+base_url = "http://localhost:9006/v1"
+env_key = "OPENAI_API_KEY"
+
+[profiles.brave]
+model = "brave/leo"
+model_provider = "brave"
+```
+
+Run with `codex --profile brave`, or set `OPENAI_BASE_URL=http://localhost:9006/v1` and `OPENAI_API_KEY=not-used` and use `--model brave/leo`.
+
+### Aider
+
+```bash
+aider --openai-api-base http://localhost:9006/v1 \
+      --openai-api-key not-used \
+      --model openai/brave/leo
+```
+
+Or via env: `OPENAI_API_BASE=http://localhost:9006/v1 aider --model openai/brave/leo`.
+
+### Cursor
+
+Settings → Models → OpenAI API Key: `not-used`, Override OpenAI Base URL: `http://localhost:9006/v1`. Add custom model `brave/leo` / `brave/deep-research`.
+
+### Continue (VS Code / JetBrains)
+
+`~/.continue/config.json`:
+
+```json
+{
+  "models": [
+    {
+      "title": "Brave Leo",
+      "provider": "openai",
+      "model": "brave/leo",
+      "apiBase": "http://localhost:9006/v1",
+      "apiKey": "not-used"
+    },
+    {
+      "title": "Brave Deep Research",
+      "provider": "openai",
+      "model": "brave/deep-research",
+      "apiBase": "http://localhost:9006/v1",
+      "apiKey": "not-used"
+    }
+  ]
+}
+```
+
+### Cline / Roo Code
+
+Settings → API Provider: OpenAI Compatible → Base URL `http://localhost:9006/v1`, API Key `not-used`, Model ID `brave/leo` (or `brave/deep-research`).
+
+### Open WebUI / LibreChat / Lobe Chat
+
+Add an OpenAI-compatible connection with base URL `http://localhost:9006/v1` and key `not-used`; models auto-discover via `/v1/models`.
+
+### LangChain (Python)
+
+```python
+from langchain_openai import ChatOpenAI
+
+llm = ChatOpenAI(
+    model="brave/leo",
+    base_url="http://localhost:9006/v1",
+    api_key="not-used",
+)
+print(llm.invoke("Hello!").content)
+```
+
+### Notes for agents
+
+- **Deep research is slow** (30–120s). Raise your client's request timeout accordingly; some agents default to 30–60s and will abort.
+- **No tool/function calling** — Brave Ask returns plain text answers; do not enable tool use.
+- **No vision** — images are not forwarded; text only.
+- **No conversation history** — each call is independent; agents that rely on multi-turn server-side state won't work, but agents that send full history in `messages` work fine (only the last user message is used as the query).
+- Start the proxy before the agent and keep it running.
+
 ## Models
 
 | Model ID | Description |
