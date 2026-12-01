@@ -6,6 +6,8 @@ import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36';
 
@@ -13,7 +15,7 @@ const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 function loadEnvFile(filePath) {
   try {
     const content = fs.readFileSync(filePath, 'utf8');
-    for (const line of content.split('\\n')) {
+    for (const line of content.split('\n')) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) continue;
       const eq = trimmed.indexOf('=');
@@ -188,17 +190,7 @@ async function bravePrepare(prompt, isDeep) {
   return { streamUrl, streamHeaders, streamTimeout };
 }
 
-const braveAdapter = {
-  name: 'brave',
-  async listModels() { return ['brave/leo', 'brave/deep-research']; },
-  isDeep(model) { return /deep|research/i.test(model); },
-  async chatNonStream({ model }) {
-    // model already validated; prompt passed separately via closure? We'll handle in dispatch
-    throw new Error('brave chatNonStream requires prompt context');
-  },
-};
-
-// Brave handled specially in dispatch (needs prompt). We'll inline.
+// Brave is handled specially in dispatch (needs prompt context).
 
 // ---------- Compat adapter factory (OpenAI-compatible upstreams) ----------
 function makeCompatAdapter({ name, baseUrl, apiKey = '', freeFilter = null }) {
@@ -224,12 +216,12 @@ function makeCompatAdapter({ name, baseUrl, apiKey = '', freeFilter = null }) {
         return [];
       }
     },
-    async chatNonStream({ model, messages, timeout }) {
+    async chatNonStream({ model, messages, timeout, extra = {} }) {
       const upstreamModel = model.slice(name.length + 1);
       const r = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ model: upstreamModel, messages, stream: false }),
+        body: JSON.stringify({ model: upstreamModel, messages, stream: false, ...extra }),
         signal: AbortSignal.timeout(timeout * 1000),
       });
       if (!r.ok) {
@@ -240,12 +232,12 @@ function makeCompatAdapter({ name, baseUrl, apiKey = '', freeFilter = null }) {
       json.model = model;
       return json;
     },
-    async chatStream({ model, messages, res, timeout }) {
+    async chatStream({ model, messages, res, timeout, extra = {} }) {
       const upstreamModel = model.slice(name.length + 1);
       const r = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ model: upstreamModel, messages, stream: true }),
+        body: JSON.stringify({ model: upstreamModel, messages, stream: true, ...extra }),
         signal: AbortSignal.timeout(timeout * 1000),
       });
       if (!r.ok) {
@@ -270,8 +262,6 @@ function makeCompatAdapter({ name, baseUrl, apiKey = '', freeFilter = null }) {
 }
 
 // ---------- VPN / IP switching (freevpn CLI) ----------
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 const execFileP = promisify(execFile);
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
@@ -332,7 +322,7 @@ async function switchIp() {
     try {
       const r = await execFreevpn(['alternate-ip', '--json'], 30000);
       const j = r.json;
-      if (!j || j.ok !== false) {
+      if (!j || !j.error) {
         rateLimitedUntil.clear();
         console.error('VPN: rotated IP via alternate-ip');
         return true;
@@ -353,7 +343,7 @@ async function switchIp() {
       await sleep((wait + 3) * 1000);
       try { up = await execFreevpn(['up', '--json'], 60000); } catch (e) { console.error('VPN up retry failed:', e.message); return false; }
     }
-    if (up.json && up.json.ok) {
+    if (up.json && (up.json.ok === true || !up.json.error)) {
       rateLimitedUntil.clear();
       console.error('VPN: reconnected, IP switched');
       return true;
@@ -618,6 +608,8 @@ const server = http.createServer(async (req, res) => {
       if (!backend) return openAIError(res, 400, `Unknown model: ${model}. See /v1/models.`);
 
       const timeout = stream ? 300 : 120;
+      const extra = { ...parsed };
+      delete extra.model; delete extra.messages; delete extra.stream;
 
       let attempt = 0;
       while (true) {
@@ -678,9 +670,9 @@ const server = http.createServer(async (req, res) => {
           } else {
             const adapter = backend.adapter;
             if (stream) {
-              await adapter.chatStream({ model, messages, res, timeout });
+              await adapter.chatStream({ model, messages, res, timeout, extra });
             } else {
-              const json = await adapter.chatNonStream({ model, messages, timeout });
+              const json = await adapter.chatNonStream({ model, messages, timeout, extra });
               sendJson(res, 200, json);
             }
           }

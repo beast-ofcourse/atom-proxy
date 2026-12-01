@@ -301,6 +301,7 @@ async function refreshStatus() {
     state.gwRunning = true;
   } else {
     state.models = [];
+    state.gwRunning = false;
   }
   await refreshVpn();
 }
