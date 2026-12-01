@@ -30,7 +30,7 @@ function loadEnvFile(filePath) {
   } catch {}
 }
 loadEnvFile(path.join(process.cwd(), '.env'));
-loadEnvFile(path.join(process.env.HOME || '', '.config', 'free-ai-gateway', '.env'));
+loadEnvFile(path.join(process.env.HOME || '', '.config', 'atom-proxy', '.env'));
 
 // ---------- CLI ----------
 const args = process.argv.slice(2);
@@ -702,7 +702,7 @@ detectVpn().then(() => {
   server.listen(port, host, () => {
     const banner = [
       '='.repeat(60),
-      '  Free AI Gateway  v2.0.0  (Node)',
+      '  Atom Proxy  v2.0.0  (Node)',
       `  Listening : http://${host}:${port}`,
       `  API base  : http://${host}:${port}/v1`,
       `  Backends  : ${enabledBackends().map((b) => b.name).join(', ')}`,

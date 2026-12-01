@@ -1,4 +1,4 @@
-# Free AI Gateway
+# Atom Proxy
 
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -59,17 +59,17 @@ npm link
 This registers two global commands:
 
 ```bash
-free-ai-gateway            # start the gateway (foreground, port 9006)
-free-ai-gateway-tui       # open the interactive control panel
+atom-proxy            # start the gateway (foreground, port 9006)
+atom-proxy-tui       # open the interactive control panel
 ```
 
-Both work from any directory. The gateway loads `.env` from the current working directory if present, then `~/.config/free-ai-gateway/.env`.
+Both work from any directory. The gateway loads `.env` from the current working directory if present, then `~/.config/atom-proxy/.env`.
 
 ### Verify installation
 
 ```bash
-which free-ai-gateway free-ai-gateway-tui
-free-ai-gateway &          # start in background
+which atom-proxy atom-proxy-tui
+atom-proxy &          # start in background
 sleep 4
 curl http://127.0.0.1:9006/health
 ```
@@ -88,45 +88,45 @@ npm link
 
 ```bash
 # if running in foreground: Ctrl+C then
-free-ai-gateway
+atom-proxy
 
 # if running as a service:
-sudo systemctl restart free-ai-gateway
+sudo systemctl restart atom-proxy
 ```
 
-Check the version banner on startup (`Free AI Gateway v2.0.0`) to confirm.
+Check the version banner on startup (`Atom Proxy v2.0.0`) to confirm.
 
 ### Uninstall
 
 ```bash
-npm unlink -g free-ai-gateway
+npm unlink -g atom-proxy
 ```
 
-This removes the global `free-ai-gateway` and `free-ai-gateway-tui` commands. The source tree and any `.env` files are left untouched. To fully remove:
+This removes the global `atom-proxy` and `atom-proxy-tui` commands. The source tree and any `.env` files are left untouched. To fully remove:
 
 ```bash
 rm -rf proxy-free-models
-rm -f ~/.config/free-ai-gateway/.env
+rm -f ~/.config/atom-proxy/.env
 ```
 
 If you installed the systemd service:
 
 ```bash
-sudo systemctl disable --now free-ai-gateway
-sudo rm /etc/systemd/system/free-ai-gateway.service
+sudo systemctl disable --now atom-proxy
+sudo rm /etc/systemd/system/atom-proxy.service
 sudo systemctl daemon-reload
 ```
 
 ### Run as a background service (optional)
 
 ```bash
-sudo tee /etc/systemd/system/free-ai-gateway.service >/dev/null <<'EOF'
+sudo tee /etc/systemd/system/atom-proxy.service >/dev/null <<'EOF'
 [Unit]
-Description=Free AI Gateway
+Description=Atom Proxy
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/env free-ai-gateway
+ExecStart=/usr/bin/env atom-proxy
 Restart=on-failure
 Environment=KILO_ENABLED=1
 Environment=VPN_IP_SWITCH_ENABLED=1
@@ -134,20 +134,20 @@ Environment=VPN_IP_SWITCH_ENABLED=1
 [Install]
 WantedBy=multi-user.target
 EOF
-sudo systemctl enable --now free-ai-gateway
+sudo systemctl enable --now atom-proxy
 ```
 
 ### Run as a background service (optional)
 
 ```bash
 # systemd example
-sudo tee /etc/systemd/system/free-ai-gateway.service >/dev/null <<'EOF'
+sudo tee /etc/systemd/system/atom-proxy.service >/dev/null <<'EOF'
 [Unit]
-Description=Free AI Gateway
+Description=Atom Proxy
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/env free-ai-gateway
+ExecStart=/usr/bin/env atom-proxy
 Restart=on-failure
 Environment=KILO_ENABLED=1
 Environment=VPN_IP_SWITCH_ENABLED=1
@@ -155,7 +155,7 @@ Environment=VPN_IP_SWITCH_ENABLED=1
 [Install]
 WantedBy=multi-user.target
 EOF
-sudo systemctl enable --now free-ai-gateway
+sudo systemctl enable --now atom-proxy
 
 ## Interactive TUI
 

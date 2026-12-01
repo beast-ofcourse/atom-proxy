@@ -93,7 +93,7 @@ function render() {
   const lines = [];
   // Header
   lines.push(color('╔' + '═'.repeat(w - 2) + '╗', C.magenta));
-  lines.push(color('║', C.magenta) + bold('  FREE AI GATEWAY — CONTROL PANEL  ') + ' '.repeat(w - 36) + color('║', C.magenta));
+  lines.push(color('║', C.magenta) + bold('  ATOM PROXY — CONTROL PANEL  ') + ' '.repeat(w - 32) + color('║', C.magenta));
   lines.push(color('╚' + '═'.repeat(w - 2) + '╝', C.magenta));
   lines.push('');
 
@@ -224,7 +224,7 @@ function renderSettings(lines, w) {
 
 function renderHelp(lines, w) {
   lines.push(...box('HELP', [
-    '  Free AI Gateway TUI — keyboard shortcuts:',
+    '  Atom Proxy TUI — keyboard shortcuts:',
     '',
     '  1-8     Jump to screen',
     '  ↑/↓     Navigate menu',

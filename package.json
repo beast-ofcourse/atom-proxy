@@ -1,12 +1,12 @@
 {
-  "name": "brave-leo-proxy",
-  "version": "1.0.0",
-  "description": "OpenAI-compatible proxy over Brave Search's Ask AI (Brave Leo). Supports standard answers and deep research.",
+  "name": "atom-proxy",
+  "version": "2.0.0",
+  "description": "Atom Proxy — OpenAI-compatible gateway aggregating keyless/anonymous AI providers (Brave, Kilo, Grexlabs, OVH, Pollinations, LLM7, AI Horde) plus optional keyed providers.",
   "type": "module",
   "main": "proxy.js",
   "bin": {
-    "free-ai-gateway": "./proxy.js",
-    "free-ai-gateway-tui": "./tui.js"
+    "atom-proxy": "./proxy.js",
+    "atom-proxy-tui": "./tui.js"
   },
   "scripts": {
     "start": "node proxy.js",
