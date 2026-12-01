@@ -75,6 +75,7 @@ curl http://localhost:9006/v1/models
 | `MISTRAL_API_KEY` | — | Enable Mistral backend |
 | `CEREBRAS_API_KEY` | — | Enable Cerebras backend |
 | `OLLAMA_BASE_URL` | — | Enable Ollama (e.g. `http://localhost:11434/v1`) |
+| `VPN_IP_SWITCH_ENABLED` | `1` | Enable auto IP switching via freevpn CLI |
 
 ## Command-line options
 
@@ -387,6 +388,26 @@ Model IDs are namespaced as `<backend>/<upstream-model>`. `GET /v1/models` retur
 | `grexlabs` | `GREXLABS_ENABLED` | `grexlabs.in` | `grexlabs/auto:free`, `grexlabs/deepseek/deepseek-v4:free` | 30 free models |
 | `ovh` | `OVH_ENABLED` | OVHcloud AI Endpoints | `ovh/Meta-Llama-3_3-70B-Instruct` | 8 models; 2 req/min/IP/model |
 | `pollinations` | `POLLINATIONS_ENABLED` | Pollinations | `pollinations/openai-fast` | anonymous tier; tools support |
+
+## Automatic IP switching on rate limits (optional)
+
+When **all** backends are rate-limited, the gateway can automatically rotate your public IP using the [Free VPN CLI](https://freevpnapp.org/cli) (`freevpn`), resetting per-IP rate limits. This is opt-in via availability: if `freevpn` is installed, it's enabled by default.
+
+Install Free VPN CLI (one-time, needs sudo):
+
+```bash
+curl -fsSL https://freevpnapp.org/install.sh | sh
+sudo freevpn install
+```
+
+Behavior:
+- Per-backend rate-limit tracking: on a `429`, the backend is marked limited for a cooldown (60–120s).
+- If the requested backend is limited but others aren't, the gateway returns `429` (try another model).
+- If **all** backends are limited, the gateway runs `freevpn alternate-ip` (in-region rotation), falling back to `freevpn down && freevpn up`, handling free-tier "free break" waits automatically. Then retries the request once.
+- A 30s cooldown prevents thrashing.
+- Disable with `VPN_IP_SWITCH_ENABLED=0`.
+
+Free tier caveat: Free VPN gives 30-min sessions + 3-min breaks, so heavy usage may hit breaks. Paid removes limits.
 
 ### Keyed (enable by setting the env var)
 

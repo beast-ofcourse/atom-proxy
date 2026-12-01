@@ -245,6 +245,106 @@ function makeCompatAdapter({ name, baseUrl, apiKey = '', freeFilter = null }) {
   };
 }
 
+// ---------- VPN / IP switching (freevpn CLI) ----------
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const execFileP = promisify(execFile);
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+let vpnAvailable = false;
+let vpnEnabled = ENV('VPN_IP_SWITCH_ENABLED', '1') === '1';
+
+async function execFreevpn(args, timeout = 30000) {
+  const { stdout, stderr } = await execFileP('freevpn', args, { timeout, encoding: 'utf8' });
+  let parsed = null;
+  try { parsed = JSON.parse(stdout); } catch {}
+  return { ok: true, stdout, stderr, json: parsed };
+}
+
+async function detectVpn() {
+  if (!vpnEnabled) { vpnAvailable = false; return; }
+  try {
+    await execFreevpn(['version', '--json'], 10000);
+    vpnAvailable = true;
+  } catch {
+    vpnAvailable = false;
+  }
+}
+
+const rateLimitedUntil = new Map();
+const RATE_LIMIT_COOLDOWN = {
+  brave: 120000, kilo: 60000, grexlabs: 60000, ovh: 60000,
+  pollinations: 60000, gemini: 60000, groq: 60000, mistral: 60000,
+  cerebras: 60000, ollama: 30000,
+};
+
+function isRateLimited(name) { return (rateLimitedUntil.get(name) || 0) > Date.now(); }
+function markRateLimited(name) {
+  rateLimitedUntil.set(name, Date.now() + (RATE_LIMIT_COOLDOWN[name] || 60000));
+}
+function allRateLimited() {
+  const bs = enabledBackends();
+  return bs.length > 0 && bs.every((b) => isRateLimited(b.name));
+}
+function isRateLimitError(e) {
+  const m = String(e && e.message || '').toLowerCase();
+  return m.includes('429') || m.includes('rate limit') || m.includes('rate_limit') || m.includes('too many requests');
+}
+
+let lastIpSwitch = 0;
+let ipSwitchLock = Promise.resolve();
+async function switchIp() {
+  if (!vpnAvailable || !vpnEnabled) return false;
+  const prev = ipSwitchLock;
+  let resolveLock;
+  ipSwitchLock = new Promise((r) => { resolveLock = r; });
+  await prev;
+  try {
+    if (Date.now() - lastIpSwitch < 30000) return false;
+    lastIpSwitch = Date.now();
+    // Try in-region IP rotation first (cheapest).
+    try {
+      const r = await execFreevpn(['alternate-ip', '--json'], 30000);
+      const j = r.json;
+      if (!j || j.ok !== false) {
+        rateLimitedUntil.clear();
+        console.error('VPN: rotated IP via alternate-ip');
+        return true;
+      }
+    } catch (e) {
+      console.error('VPN alternate-ip failed:', e.message);
+    }
+    // Fallback: disconnect + reconnect.
+    try { await execFreevpn(['down'], 30000); } catch {}
+    await sleep(1500);
+    let up;
+    try { up = await execFreevpn(['up', '--json'], 60000); }
+    catch (e) { console.error('VPN up failed:', e.message); return false; }
+    const j = up.json;
+    if (j && j.error && j.error.code === 'free_break') {
+      const wait = (j.data && j.data.break_remaining_seconds) || 120;
+      console.error(`VPN: free break, waiting ${wait}s`);
+      await sleep((wait + 3) * 1000);
+      try { up = await execFreevpn(['up', '--json'], 60000); } catch (e) { console.error('VPN up retry failed:', e.message); return false; }
+    }
+    if (up.json && up.json.ok) {
+      rateLimitedUntil.clear();
+      console.error('VPN: reconnected, IP switched');
+      return true;
+    }
+    // up may have succeeded with exit 0 but no json ok field
+    if (up.ok) {
+      rateLimitedUntil.clear();
+      console.error('VPN: reconnected');
+      return true;
+    }
+    return false;
+  } finally {
+    resolveLock();
+  }
+}
+
 // ---------- Backend registry ----------
 const backends = [];
 
@@ -441,6 +541,8 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       status: 'ok',
       backends: enabledBackends().map((b) => b.name),
+      vpn: { available: vpnAvailable, enabled: vpnEnabled },
+      rate_limited: enabledBackends().filter((b) => isRateLimited(b.name)).map((b) => b.name),
     });
   }
 
@@ -470,66 +572,85 @@ const server = http.createServer(async (req, res) => {
 
       const timeout = stream ? 300 : 120;
 
-      try {
-        if (backend.name === 'brave') {
-          const isDeep = /deep|research/i.test(model);
-          const canonical = isDeep ? 'brave/deep-research' : 'brave/leo';
-          if (stream) {
-            const prepared = await bravePrepare(prompt, isDeep);
-            const { streamUrl, streamHeaders, streamTimeout } = prepared;
-            const curlArgs = ['-s', '-N', '--max-time', String(streamTimeout)];
-            for (const [k, v] of Object.entries(streamHeaders)) curlArgs.push('-H', `${k}: ${v}`);
-            curlArgs.push(streamUrl);
-            const child = spawn('curl', curlArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
-            const rl = readline.createInterface({ input: child.stdout });
-            res.writeHead(200, {
-              'Content-Type': 'text/event-stream',
-              'Cache-Control': 'no-cache',
-              'Connection': 'keep-alive',
-              'Access-Control-Allow-Origin': '*',
-            });
-            const id = randomId();
-            const created = NOW();
-            let aborted = false;
-            req.on('close', () => { aborted = true; try { child.kill(); } catch {} });
-            rl.on('line', (raw) => {
-              const line = raw.trim();
-              if (!line) return;
-              let ev;
-              try { ev = JSON.parse(line); } catch { return; }
-              if (ev.type === 'text_delta') {
-                const delta = ev.delta || '';
-                if (delta) {
-                  const chunk = { id, object: 'chat.completion.chunk', created, model: canonical, choices: [{ index: 0, delta: { content: delta }, finish_reason: null }] };
-                  res.write(`data: ${JSON.stringify(chunk)}\n\n`);
-                }
-              }
-            });
-            rl.on('close', () => {
-              if (aborted) return;
-              const finalChunk = { id, object: 'chat.completion.chunk', created, model: canonical, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] };
-              res.write(`data: ${JSON.stringify(finalChunk)}\n\n`);
-              res.write('data: [DONE]\n\n');
-              res.end();
-            });
-            child.on('error', (e) => { console.error('brave stream err:', e.message); if (!res.writableEnded) res.end(); });
-          } else {
-            const completion = await braveNonStream({ model: canonical, prompt });
-            sendJson(res, 200, completion);
+      let attempt = 0;
+      while (true) {
+        if (isRateLimited(backend.name)) {
+          if (allRateLimited() && vpnAvailable && attempt < 1) {
+            const switched = await switchIp();
+            if (switched) { attempt++; continue; }
           }
-        } else {
-          const adapter = backend.adapter;
-          if (stream) {
-            await adapter.chatStream({ model, messages, res, timeout });
-          } else {
-            const json = await adapter.chatNonStream({ model, messages, timeout });
-            sendJson(res, 200, json);
-          }
+          return openAIError(res, 429, `${backend.name} is rate-limited. Try another model or wait.`);
         }
-      } catch (e) {
-        console.error(`${backend.name} error:`, e.message);
-        if (!res.headersSent) openAIError(res, 502, e.message, 'upstream_error');
-        else if (!res.writableEnded) res.end();
+        try {
+          if (backend.name === 'brave') {
+            const isDeep = /deep|research/i.test(model);
+            const canonical = isDeep ? 'brave/deep-research' : 'brave/leo';
+            if (stream) {
+              const prepared = await bravePrepare(prompt, isDeep);
+              const { streamUrl, streamHeaders, streamTimeout } = prepared;
+              const curlArgs = ['-s', '-N', '--max-time', String(streamTimeout)];
+              for (const [k, v] of Object.entries(streamHeaders)) curlArgs.push('-H', `${k}: ${v}`);
+              curlArgs.push(streamUrl);
+              const child = spawn('curl', curlArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+              const rl = readline.createInterface({ input: child.stdout });
+              res.writeHead(200, {
+                'Content-Type': 'text/event-stream',
+                'Cache-Control': 'no-cache',
+                'Connection': 'keep-alive',
+                'Access-Control-Allow-Origin': '*',
+              });
+              const id = randomId();
+              const created = NOW();
+              let aborted = false;
+              req.on('close', () => { aborted = true; try { child.kill(); } catch {} });
+              rl.on('line', (raw) => {
+                const line = raw.trim();
+                if (!line) return;
+                let ev;
+                try { ev = JSON.parse(line); } catch { return; }
+                if (ev.type === 'text_delta') {
+                  const delta = ev.delta || '';
+                  if (delta) {
+                    const chunk = { id, object: 'chat.completion.chunk', created, model: canonical, choices: [{ index: 0, delta: { content: delta }, finish_reason: null }] };
+                    res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+                  }
+                }
+              });
+              rl.on('close', () => {
+                if (aborted) return;
+                const finalChunk = { id, object: 'chat.completion.chunk', created, model: canonical, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] };
+                res.write(`data: ${JSON.stringify(finalChunk)}\n\n`);
+                res.write('data: [DONE]\n\n');
+                res.end();
+              });
+              child.on('error', (e) => { console.error('brave stream err:', e.message); if (!res.writableEnded) res.end(); });
+            } else {
+              const completion = await braveNonStream({ model: canonical, prompt });
+              sendJson(res, 200, completion);
+            }
+          } else {
+            const adapter = backend.adapter;
+            if (stream) {
+              await adapter.chatStream({ model, messages, res, timeout });
+            } else {
+              const json = await adapter.chatNonStream({ model, messages, timeout });
+              sendJson(res, 200, json);
+            }
+          }
+          break;
+        } catch (e) {
+          console.error(`${backend.name} error:`, e.message);
+          if (isRateLimitError(e)) {
+            markRateLimited(backend.name);
+            if (allRateLimited() && vpnAvailable && attempt < 1 && !res.headersSent) {
+              const switched = await switchIp();
+              if (switched) { attempt++; continue; }
+            }
+          }
+          if (!res.headersSent) openAIError(res, isRateLimitError(e) ? 429 : 502, e.message, 'upstream_error');
+          else if (!res.writableEnded) res.end();
+          break;
+        }
       }
     });
     return;
@@ -538,16 +659,19 @@ const server = http.createServer(async (req, res) => {
   return openAIError(res, 404, `Not found: ${req.method} ${url.pathname}`);
 });
 
-server.listen(port, host, () => {
-  const banner = [
-    '='.repeat(60),
-    '  Free AI Gateway  v2.0.0  (Node)',
-    `  Listening : http://${host}:${port}`,
-    `  API base  : http://${host}:${port}/v1`,
-    `  Backends  : ${enabledBackends().map((b) => b.name).join(', ')}`,
-    '='.repeat(60),
-  ].join('\n');
-  console.log(banner);
+detectVpn().then(() => {
+  server.listen(port, host, () => {
+    const banner = [
+      '='.repeat(60),
+      '  Free AI Gateway  v2.0.0  (Node)',
+      `  Listening : http://${host}:${port}`,
+      `  API base  : http://${host}:${port}/v1`,
+      `  Backends  : ${enabledBackends().map((b) => b.name).join(', ')}`,
+      `  VPN       : ${vpnAvailable ? 'available (auto IP-switch on)' : 'not available'}`,
+      '='.repeat(60),
+    ].join('\n');
+    console.log(banner);
+  });
 });
 
 server.on('error', (e) => {
