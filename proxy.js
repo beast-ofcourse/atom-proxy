@@ -4,8 +4,31 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36';
+
+// ---------- Load .env (cwd, then home) ----------
+function loadEnvFile(filePath) {
+  try {
+    const content = fs.readFileSync(filePath, 'utf8');
+    for (const line of content.split('\\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (!(key in process.env)) process.env[key] = val;
+    }
+  } catch {}
+}
+loadEnvFile(path.join(process.cwd(), '.env'));
+loadEnvFile(path.join(process.env.HOME || '', '.config', 'free-ai-gateway', '.env'));
 
 // ---------- CLI ----------
 const args = process.argv.slice(2);

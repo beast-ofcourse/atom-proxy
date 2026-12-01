@@ -39,6 +39,49 @@ cd proxy-free-models
 node proxy.js
 ```
 
+## Global install (run from anywhere)
+
+```bash
+cd proxy-free-models
+chmod +x proxy.js tui.js
+npm link
+```
+
+Now you have two global commands:
+
+```bash
+free-ai-gateway            # start the gateway (foreground)
+free-ai-gateway-tui       # open the control panel
+```
+
+Run from any directory. The gateway loads `.env` from the current working directory if present, then `~/.config/free-ai-gateway/.env`.
+
+To uninstall:
+
+```bash
+npm unlink -g free-ai-gateway
+```
+
+### Run as a background service (optional)
+
+```bash
+# systemd example
+sudo tee /etc/systemd/system/free-ai-gateway.service >/dev/null <<'EOF'
+[Unit]
+Description=Free AI Gateway
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/env free-ai-gateway
+Restart=on-failure
+Environment=KILO_ENABLED=1
+Environment=VPN_IP_SWITCH_ENABLED=1
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl enable --now free-ai-gateway
+
 ## Interactive TUI
 
 A terminal control panel for managing the gateway, backends, VPN, and testing models:

@@ -3,8 +3,12 @@ import http from 'node:http';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
 const execFileP = promisify(execFile);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROXY_PATH = path.join(__dirname, 'proxy.js');
 const GW_PORT = process.env.PORT || 9006;
 const GW_HOST = process.env.HOST || '127.0.0.1';
 const BASE = `http://${GW_HOST}:${GW_PORT}`;
@@ -239,7 +243,7 @@ function renderHelp(lines, w) {
 // ---------- gateway process management ----------
 function startGateway() {
   if (state.gwRunning) { msg('Gateway already running'); return; }
-  state.gwProcess = spawn('node', ['proxy.js'], {
+  state.gwProcess = spawn('node', [PROXY_PATH], {
     cwd: process.cwd(),
     env: { ...process.env },
     stdio: ['ignore', 'pipe', 'pipe'],
