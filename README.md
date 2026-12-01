@@ -39,27 +39,102 @@ cd proxy-free-models
 node proxy.js
 ```
 
-## Global install (run from anywhere)
+## Installing, updating & uninstalling
+
+### Prerequisites
+
+- Node.js >= 22 (`node --version`)
+- `curl` on `PATH` (used for the Brave backend)
+- Optional: [Free VPN CLI](https://freevpnapp.org/cli) for automatic IP switching
+
+### Install from source
 
 ```bash
+git clone <this-repo>
 cd proxy-free-models
 chmod +x proxy.js tui.js
 npm link
 ```
 
-Now you have two global commands:
+This registers two global commands:
 
 ```bash
-free-ai-gateway            # start the gateway (foreground)
-free-ai-gateway-tui       # open the control panel
+free-ai-gateway            # start the gateway (foreground, port 9006)
+free-ai-gateway-tui       # open the interactive control panel
 ```
 
-Run from any directory. The gateway loads `.env` from the current working directory if present, then `~/.config/free-ai-gateway/.env`.
+Both work from any directory. The gateway loads `.env` from the current working directory if present, then `~/.config/free-ai-gateway/.env`.
 
-To uninstall:
+### Verify installation
+
+```bash
+which free-ai-gateway free-ai-gateway-tui
+free-ai-gateway &          # start in background
+sleep 4
+curl http://127.0.0.1:9006/health
+```
+
+### Update
+
+Pull the latest code and re-link:
+
+```bash
+cd proxy-free-models
+git pull
+npm link
+```
+
+`npm link` re-links the (possibly changed) files in place, so the global commands immediately use the new version. Restart any running gateway afterward:
+
+```bash
+# if running in foreground: Ctrl+C then
+free-ai-gateway
+
+# if running as a service:
+sudo systemctl restart free-ai-gateway
+```
+
+Check the version banner on startup (`Free AI Gateway v2.0.0`) to confirm.
+
+### Uninstall
 
 ```bash
 npm unlink -g free-ai-gateway
+```
+
+This removes the global `free-ai-gateway` and `free-ai-gateway-tui` commands. The source tree and any `.env` files are left untouched. To fully remove:
+
+```bash
+rm -rf proxy-free-models
+rm -f ~/.config/free-ai-gateway/.env
+```
+
+If you installed the systemd service:
+
+```bash
+sudo systemctl disable --now free-ai-gateway
+sudo rm /etc/systemd/system/free-ai-gateway.service
+sudo systemctl daemon-reload
+```
+
+### Run as a background service (optional)
+
+```bash
+sudo tee /etc/systemd/system/free-ai-gateway.service >/dev/null <<'EOF'
+[Unit]
+Description=Free AI Gateway
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/env free-ai-gateway
+Restart=on-failure
+Environment=KILO_ENABLED=1
+Environment=VPN_IP_SWITCH_ENABLED=1
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl enable --now free-ai-gateway
 ```
 
 ### Run as a background service (optional)
