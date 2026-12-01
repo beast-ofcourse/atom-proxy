@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenAI Compatible](https://img.shields.io/badge/OpenAI-compatible-412991?logo=openai&logoColor=white)](https://platform.openai.com/docs/api-reference)
 
-An OpenAI-compatible HTTP gateway that aggregates **multiple keyless/anonymous AI providers** behind a single `/v1/chat/completions` endpoint. Point OpenCode, Codex, Cursor, Aider, or any OpenAI SDK at one base URL and get ~70 free models — no accounts, no API keys required for the default backends.
+An OpenAI-compatible HTTP gateway that aggregates **multiple keyless/anonymous AI providers** behind a single `/v1/chat/completions` endpoint. Point OpenCode, Codex, Cursor, Aider, or any OpenAI SDK at one base URL and get ~80 free models — no accounts, no API keys required for the default backends.
 
 Default (keyless) backends: **Brave Leo**, **Kilo Gateway**, **Grexlabs**, **OVHcloud AI Endpoints**, **Pollinations**. Optional keyed backends (Gemini, Groq, Mistral, Cerebras, Ollama) can be enabled via environment variables.
 
