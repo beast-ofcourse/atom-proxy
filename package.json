@@ -1,0 +1,14 @@
+{
+  "name": "brave-leo-proxy",
+  "version": "1.0.0",
+  "description": "OpenAI-compatible proxy over Brave Search's Ask AI (Brave Leo). Supports standard answers and deep research.",
+  "type": "module",
+  "main": "proxy.js",
+  "scripts": {
+    "start": "node proxy.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
+}
